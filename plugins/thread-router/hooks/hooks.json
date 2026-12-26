@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^mcp__hearthbot__(start_thread|start_remote_control)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/route.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
