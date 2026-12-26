@@ -1,0 +1,5 @@
+{
+  "name": "thread-router",
+  "version": "0.1.0",
+  "description": "Makes the coordinator of a Claude Project choose the cheapest suitable model and effort for every thread before the thread starts."
+}

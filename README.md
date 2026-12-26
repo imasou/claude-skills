@@ -1,1 +1,31 @@
 # claude-skills
+
+A directory of custom Claude skills, plugins and related instructions.
+
+## Skills
+
+| Name | What it does | Status |
+|---|---|---|
+| [model-router](skills/model-router/SKILL.md) | Picks the cheapest capable model for project threads and subagents. | Not yet evaluated for token savings |
+
+## Plugins
+
+| Name | What it does | Status |
+|---|---|---|
+| [thread-router](plugins/thread-router/) | Holds each new Claude Projects thread until a model has been chosen for it. | Tested with simulated calls only |
+
+## Instructions
+
+| Name | What it does |
+|---|---|
+| [thread-model-choice](instructions/thread-model-choice.md) | Project instructions for choosing each thread's model and effort. |
+
+## Using a skill
+
+For Claude Code, copy the skill's folder into `~/.claude/skills/`. For claude.ai, zip the folder and upload it as a skill.
+
+## Adding an entry
+
+1. Put a skill in `skills/<name>/SKILL.md`, with `name` and `description` frontmatter. Put a plugin in `plugins/<name>/`, with its own README.
+2. Add a row to the matching table above, including what has and has not been tested.
+3. Leave out personal details and credentials. This repository is public.
