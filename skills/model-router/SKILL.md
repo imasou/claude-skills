@@ -1,6 +1,6 @@
 ---
 name: "model-router"
-description: "Use at the start of multi-step coding or research tasks, and in Claude Projects when starting or running a thread, to pick the cheapest capable model."
+description: "Load this before every Agent (subagent) call and before starting or running a Claude Project thread, including one-off requests to use a subagent. It picks the cheapest capable model, so the call does not silently inherit an expensive one."
 ---
 
 # Model router
