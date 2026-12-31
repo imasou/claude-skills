@@ -1,15 +1,16 @@
 # thread-router
 
-Holds every new Claude Projects thread, and every general-purpose subagent, until a model has been chosen for it.
+Holds every new Claude Projects thread, and every general-purpose subagent, until a model and effort level have been chosen for it.
 
 - Thread with no model or no effort level (Haiku is exempt): held, with the choices from `routes.json`.
 - Subagent with no model: held, with the same choices.
+- Subagent with a model but no effort level (Haiku is exempt): held once. The same call again goes through, since not every version of the tool takes an effort level.
 - Haiku for risky-sounding work, Opus for plainly light work, or Fable/Mythos: questioned once. The same call again goes through.
 - After three holds for a missing choice, the call goes through, so it cannot block a project. Errors also let it through.
 
 It never approves a call, uses the network or stores task text. When a thread is started on a user's message, it reads that message from the local session transcript to judge the choice. It keeps hold times and hashes in the system temp folder.
 
-Edit `routes.json` to change models, for example when new ones come out. Set `"subagents": false` to leave subagents alone.
+Edit `routes.json` to change models, for example when new ones come out. Set `"subagents": false` to leave subagents alone, or `"subagent_effort": false` to require only a model for them.
 
 ## Limits
 
@@ -35,4 +36,5 @@ Make sure it is enabled for your account, then restart Claude in the project.
 - Unit tests pass with simulated tool calls.
 - In a Claude Project, version 0.1.0 held a thread with no model, one with no effort level, and a Haiku thread for a deadlock.
 - In Claude Code, with a stand-in thread tool, version 0.2.0 held a subagent with no model, and questioned a thread using the wording of the user's message.
-- Version 0.2.0 has not yet been run in a Claude Project.
+- Version 0.3.0 adds the subagent effort level. Only unit tests cover it.
+- Versions 0.2.0 and 0.3.0 have not yet been run in a Claude Project.

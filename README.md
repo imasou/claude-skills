@@ -6,13 +6,13 @@ A directory of custom Claude skills, plugins and related instructions.
 
 | Name | What it does | Status |
 |---|---|---|
-| [model-router](skills/model-router/SKILL.md) | Picks the cheapest capable model for project threads and subagents. | Small test of model choice passed; token savings not measured |
+| [model-router](skills/model-router/SKILL.md) | Picks the cheapest capable model and effort for project threads and subagents. | Small test of model choice passed; no clear token saving measured |
 
 ## Plugins
 
 | Name | What it does | Status |
 |---|---|---|
-| [thread-router](plugins/thread-router/) | Holds each new Claude Projects thread or subagent until a model has been chosen for it. | Live-tested; see its README |
+| [thread-router](plugins/thread-router/) | Holds each new Claude Projects thread or subagent until a model and effort have been chosen for it. | Live-tested; see its README |
 
 ## Instructions
 

@@ -10,4 +10,8 @@ Claude Code 2.1.358, Sonnet main model, three one-line requests to use a subagen
 | Skill text added to the system prompt | 9 of 9 |
 | `thread-router` only | 9 of 9 |
 
-Not measured: token savings, longer or less clear-cut tasks, Claude Projects threads, or the effect beside project instructions that already ask for a model choice.
+These runs used the description before effort levels were added to it.
+
+A later comparison of cost on three small tasks showed no clear saving from the skill or the plugin.
+
+Not measured: token savings on real work, longer or less clear-cut tasks, Claude Projects threads, or the effect beside project instructions that already ask for a model choice.

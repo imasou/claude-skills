@@ -53,9 +53,13 @@ class Route(unittest.TestCase):
     def test_subagent_without_model_held(self):
         r = self.held(tool="Agent", prompt="x")
         for m in ('"haiku"', '"sonnet"', '"opus"'): self.assertIn(m, r)
-        self.assertNotIn("effort", r.split("\n")[1])
-    def test_subagent_with_model_passes(self):
-        self.assertIsNone(self.held(tool="Agent", model="sonnet", prompt="add a page"))
+        self.assertIn('effort "medium"', r); self.assertIn("leave effort out", r)
+    def test_subagent_with_model_and_effort_passes(self):
+        self.assertIsNone(self.held(tool="Agent", model="sonnet", effort="medium", prompt="add a page"))
+        self.assertIsNone(self.held(tool="Agent", model="haiku", prompt="list files"))
+    def test_subagent_without_effort_asked_once(self):
+        a = dict(tool="Agent", model="sonnet", prompt="add a page")
+        self.assertIn("no effort level", self.held(**a)); self.assertIsNone(self.held(**a))
     def test_subagent_types_with_own_model_ignored(self):
         for t in ("fork", "web-fetch", "my-reviewer"): self.assertIsNone(self.held(tool="Agent", subagent_type=t))
         self.assertTrue(self.held(tool="Agent", subagent_type="Explore"))
@@ -65,6 +69,13 @@ class Route(unittest.TestCase):
     def test_subagent_default_model_respected(self):
         os.environ["CLAUDE_CODE_SUBAGENT_MODEL"] = "haiku"; self.addCleanup(os.environ.pop, "CLAUDE_CODE_SUBAGENT_MODEL")
         self.assertIsNone(self.held(tool="Agent", prompt="x"))
+    def test_subagent_effort_switch(self):
+        sys.path.insert(0, str(SCRIPT.parent)); self.addCleanup(sys.path.pop, 0)
+        import route
+        routes = json.loads((SCRIPT.parent.parent / "routes.json").read_text())
+        routes["subagent_effort"] = False
+        self.assertIsNone(route.check("Agent", {"model": "sonnet"}, routes))
+        self.assertNotIn('effort "', route.check("Agent", {}, routes)[1])
     def transcript(self, *entries):
         p = Path(self.tmp.name) / "t.jsonl"; p.write_text("".join(json.dumps(e) + "\n" for e in entries)); return str(p)
     def on_message(self, path, **args):

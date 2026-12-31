@@ -1,6 +1,6 @@
 ---
 name: "model-router"
-description: "Load this before every Agent (subagent) call and before starting or running a Claude Project thread, including one-off requests to use a subagent. It picks the cheapest capable model, so the call does not silently inherit an expensive one."
+description: "Load this before every Agent (subagent) call and before starting or running a Claude Project thread, including one-off requests to use a subagent. It picks the cheapest capable model and effort level, so the call does not silently inherit an expensive one."
 ---
 
 # Model router
@@ -29,7 +29,7 @@ Before starting each thread, rate the task with the table under "Pick the model"
 
 Once you have read enough to judge the task, check that your own model fits it.
 
-- Too weak (for example, two failed attempts at the same problem): stop, report what you learned, and ask for a stronger model. The user can change it in this thread's model picker.
+- Too weak (for example, two failed attempts at the same problem): stop, report what you learned, and ask for a stronger model. The user can change it in this thread's model picker. If they ask you to change the model or effort level and you have a tool for that, use it.
 - Stronger than needed: mention it in your report so the next similar thread is rated lower. Do not stop to ask, since switching mid-task makes the new model reread everything.
 - For side tasks, use subagents as below.
 
@@ -41,13 +41,13 @@ Delegate when the subtask is self-contained and would pull a lot of text into th
 
 ## Pick the model
 
-Set the `model` parameter on the subagent call.
+Set the `model` and `effort` parameters on the subagent call. The user wants both set each time. Leave `effort` out for Haiku, or if the tool has no such option. A model or effort level the user asked for always wins.
 
-| Model | Use for |
-|---|---|
-| `haiku` | Finding files and symbols, searching, summarising logs or docs, running tests and reporting failures |
-| `sonnet` | Well-specified implementation, writing tests, routine refactors, ordinary bug fixes |
-| `opus` | Architecture decisions, subtle bugs (concurrency, memory, timing), security review, anything a cheaper model has already failed |
+| Model | Effort | Use for |
+|---|---|---|
+| `haiku` | leave out | Finding files and symbols, searching, summarising logs or docs, running tests and reporting failures |
+| `sonnet` | `medium` | Well-specified implementation, writing tests, routine refactors, ordinary bug fixes |
+| `opus` | `high` | Architecture decisions, subtle bugs (concurrency, memory, timing), security review, anything a cheaper model has already failed |
 
 If unsure between two, pick the cheaper one when the result is easy to check, and the stronger one when a wrong answer would be hard to notice.
 

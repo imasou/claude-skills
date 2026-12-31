@@ -98,15 +98,15 @@ def task_text(args, transcript=""):
     return " ".join(p for p in parts if p)
 
 
-def rubric(routes, subagent=False):
+def rubric(routes, subagent=False, with_effort=True):
     lines = []
     for tier in ("small", "mid", "top"):
         r = routes[tier]
-        if subagent:
-            lines.append(f'- model "{ALIASES[tier]}": {r["use_for"]}')
-            continue
-        effort = f', effort "{r["effort"]}"' if r.get("effort") else ", leave effort out"
-        lines.append(f'- model "{r["model"]}"{effort}: {r["use_for"]}')
+        model = ALIASES[tier] if subagent else r["model"]
+        effort = ""
+        if with_effort:
+            effort = f', effort "{r["effort"]}"' if r.get("effort") else ", leave effort out"
+        lines.append(f'- model "{model}"{effort}: {r["use_for"]}')
     return "\n".join(lines)
 
 
@@ -115,15 +115,19 @@ def check(tool, args, routes, transcript=""):
     subagent = tool in ("Agent", "Task")
     model = str(args.get("model") or "").strip()
     fam = family(model)
-    no_effort = tool == "start_thread" and fam != "haiku" and not args.get("effort")
+    wants_effort = tool == "start_thread" or (subagent and routes.get("subagent_effort", True))
+    no_effort = wants_effort and fam != "haiku" and not args.get("effort")
     if not model or no_effort:
         missing = "model" if not model else "effort level"
         what = "subagent" if subagent else "thread"
         report = "" if subagent else " Tell the user in one short line which model you chose and why."
-        return "missing", (
+        if subagent and wants_effort:
+            report += (" The user installed this plugin so that every subagent gets an effort level. "
+                       "If this tool has no effort option, make the same call again without it.")
+        return "missing" if not model else "no effort", (
             f"thread-router: this {what} has no {missing}. Judge how hard the task is, "
             "pick the cheapest row that can do it, then make the same call again with it set:\n"
-            f"{rubric(routes, subagent)}\n"
+            f"{rubric(routes, subagent, not subagent or wants_effort)}\n"
             "Between two rows, take the cheaper if the result is easy to check and the stronger "
             "if a mistake would be hard to notice. A model or effort the user asked for always "
             f"wins.{report} Do this up front for later {what}s.")
@@ -174,7 +178,9 @@ def main():
     if held:
         kind, message = held
         digest = hashlib.sha256(json.dumps([kind, tool, args], sort_keys=True).encode()).hexdigest()[:24]
-        if kind != "missing":  # a question is asked once for the same call
+        if subagent and kind == "no effort":  # asked once: not every tool takes effort
+            key, limit = digest, 1
+        elif kind not in ("missing", "no effort"):  # a question is asked once for the same call
             key, limit = digest, 1
         elif subagent:  # counted per call, as subagents often start in parallel
             key, limit = digest, MAX_DENIALS
