@@ -7,10 +7,13 @@ Holds every new Claude Projects thread, and every general-purpose subagent, unti
 - Subagent with a model but no effort level (Haiku is exempt): held once. The same call again goes through, since not every version of the tool takes an effort level.
 - Haiku for risky-sounding work, Opus for plainly light work, or Fable/Mythos: questioned once. The same call again goes through.
 - Subagent whose model costs as much as or more than the session's: questioned once. Haiku is exempt, and so are models the plugin cannot rank.
+- A subagent starting its own subagent: always blocked. `"block_nested_subagents": false` allows it.
 - Opus above medium effort: questioned once, asking for the reason medium would not do.
 - After three holds for a missing choice, the call goes through, so it cannot block a project. Errors also let it through.
 
 It never approves a call, uses the network or stores task text. When a thread is started on a user's message, it reads that message from the local session transcript to judge the choice. It keeps hold times and hashes in the system temp folder.
+
+Each decision is added to `~/.claude/thread-router/decisions.jsonl`: time, tool, session model, chosen model and effort, and the result. No task text is logged, and `"log": false` turns it off. In cloud sessions the file is lost when the session's container is removed.
 
 Edit `routes.json` to change models, for example when new ones come out. Set `"subagent_price_check": false` to skip the price question. Set `"subagents": false` to leave subagents alone, or `"subagent_effort": false` to require only a model for them.
 
@@ -38,5 +41,5 @@ Make sure it is enabled for your account, then restart Claude in the project.
 - Unit tests pass with simulated tool calls.
 - In a Claude Project, version 0.1.0 held a thread with no model, one with no effort level, and a Haiku thread for a deadlock.
 - In Claude Code, with a stand-in thread tool, version 0.2.0 held a subagent with no model, and questioned a thread using the wording of the user's message.
-- The subagent effort level (0.3.0), medium effort for Opus (0.4.0) and the price check (0.5.0) are covered by unit tests only.
-- Versions 0.2.0 to 0.5.0 have not yet been run in a Claude Project.
+- The subagent effort level (0.3.0), medium effort for Opus (0.4.0) the price check (0.5.0), and the nested block and log (0.6.0) are covered by unit tests only.
+- Versions 0.2.0 to 0.6.0 have not yet been run in a Claude Project.

@@ -4,5 +4,7 @@
   "top": { "model": "claude-opus-5-6", "effort": "medium", "use_for": "architecture, subtle bugs (concurrency, memory, timing), numerical or control code that is hard to check, security, irreversible changes, or work a cheaper thread already failed" },
   "subagents": true,
   "subagent_effort": true,
-  "subagent_price_check": true
+  "subagent_price_check": true,
+  "block_nested_subagents": true,
+  "log": true
 }

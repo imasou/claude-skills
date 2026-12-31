@@ -1,9 +1,11 @@
 """PreToolUse hook: no project thread or subagent starts until its model is chosen.
+It also stops subagents starting their own, and logs what it decided.
 
 Claude judges how hard the task is; this script only checks that it did, and
 questions choices that look clearly wrong. It reads the tool call on stdin and
 prints either nothing (allow the normal flow) or a denial with instructions.
-It never approves a call, uses the network, or stores task text. To judge a
+It never approves a call, uses the network, or stores task text.
+The log holds only the time, tool, models, effort level and result. To judge a
 thread started on a user's message, it reads that message from the local session
 transcript.
 Any error lets the call through, so a fault here cannot block a project.
@@ -22,6 +24,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MAX_DENIALS = 3  # in a row, in case the tool stops accepting a model
 WINDOW = 600  # seconds a denial is remembered
+LOG_BYTES = 1_000_000  # then the log is moved aside, keeping one old copy
+NESTED = ("thread-router: a subagent cannot start another subagent. Do this part of the "
+          "task yourself, and report back anything too large to finish.")
 
 RISKY = re.compile(
     r"\b(architect\w*|race condition|deadlock|concurren\w*|memory (leak|corruption)"
@@ -168,6 +173,31 @@ def state_file(session):
     return folder / (hashlib.sha256(session.encode()).hexdigest()[:24] + ".json")
 
 
+def record(routes, call, tool, args, result):
+    """Append one line about a decision. A log that cannot be written changes nothing."""
+    if not routes.get("log", True):
+        return
+    entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "tool": tool,
+             "session_model": str(call.get("model") or ""), "model": str(args.get("model") or ""),
+             "effort": str(args.get("effort") or ""), "result": result}
+    try:
+        path = Path.home() / ".claude" / "thread-router" / "decisions.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists() and path.stat().st_size > LOG_BYTES:
+            path.replace(path.with_suffix(".old.jsonl"))
+        with open(path, "a", encoding="utf-8") as log:
+            log.write(json.dumps(entry) + "\n")
+    except (OSError, RuntimeError):
+        pass
+
+
+def deny(reason):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": reason}}))
+
+
 def main():
     call = json.load(sys.stdin)
     tool = str(call.get("tool_name", "")).rsplit("__", 1)[-1]
@@ -176,6 +206,11 @@ def main():
     if not subagent and tool not in ("start_thread", "start_remote_control"):
         return
     routes = json.loads((ROOT / "routes.json").read_text("utf-8"))
+    # Claude Code sets agent_id only on calls made from inside a subagent.
+    if subagent and call.get("agent_id") and routes.get("block_nested_subagents", True):
+        record(routes, call, tool, args, "blocked: nested")
+        deny(NESTED)
+        return
     if subagent:
         # A fork always runs on its parent's model, and a default set for all
         # subagents is already a choice.
@@ -205,17 +240,16 @@ def main():
             key, limit = "missing", MAX_DENIALS
         seen = state.get(key, [])
         if len(seen) >= limit:
+            record(routes, call, tool, args, f"let through: {kind}")
             return
         state[key] = seen + [now]
     elif not subagent:
         state.pop("missing", None)
     # Saved before denying: if it cannot be saved, the call goes through.
     path.write_text(json.dumps(state), "utf-8")
+    record(routes, call, tool, args, f"held: {held[0]}" if held else "passed")
     if held:
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": message}}))
+        deny(message)
 
 
 if __name__ == "__main__":
