@@ -46,6 +46,8 @@ def family(model):
 # Subagent types with no model of their own. Others may set one in their definition.
 GENERIC_AGENTS = ("", "general-purpose", "claude", "Explore", "Plan")
 ALIASES = {"small": "haiku", "mid": "sonnet", "top": "opus"}
+# Model families from cheapest to dearest.
+PRICE_RANK = {"haiku": 0, "sonnet": 1, "opus": 2, "fable": 3, "mythos": 3}
 
 
 def strings(entry):
@@ -110,7 +112,7 @@ def rubric(routes, subagent=False, with_effort=True):
     return "\n".join(lines)
 
 
-def check(tool, args, routes, transcript=""):
+def check(tool, args, routes, transcript="", main_model=""):
     """Return (kind, message) when the call should be held, else None."""
     subagent = tool in ("Agent", "Task")
     model = str(args.get("model") or "").strip()
@@ -149,6 +151,14 @@ def check(tool, args, routes, transcript=""):
                           "Lower it unless the user asked for this level, or you can name why medium would likely fail, "
                           "such as a medium attempt that already failed. To keep it, tell the user that reason in one "
                           "line and make the same call again unchanged.")
+    # Nothing is cheaper than the bottom family, and an unknown price is not compared.
+    main_fam = family(main_model)
+    if (subagent and routes.get("subagent_price_check", True) and main_fam
+            and PRICE_RANK.get(fam, 0) > 0 and PRICE_RANK[fam] >= PRICE_RANK[main_fam]):
+        return "price", (f'thread-router: a "{model}" subagent costs as much as or more than this '
+                         f'session\'s model, "{main_model}". Do the task yourself or pick a cheaper model. '
+                         "To keep it, because the user asked for this model or the work needs it, "
+                         "make the same call again unchanged.")
     return None
 
 
@@ -173,7 +183,8 @@ def main():
                 or str(args.get("subagent_type") or "") not in GENERIC_AGENTS
                 or (not args.get("model") and os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL"))):
             return
-    held = check(tool, args, routes, str(call.get("transcript_path") or ""))
+    held = check(tool, args, routes, str(call.get("transcript_path") or ""),
+                 str(call.get("model") or ""))
     path = state_file(str(call.get("session_id", "")))
     now = time.time()
     try:
