@@ -31,10 +31,15 @@ class Route(unittest.TestCase):
         a = dict(model=H, instructions="Find the race condition in the driver")
         self.assertIn("too hard", self.held(**a)); self.assertIsNone(self.held(**a))
     def test_strong_questioned_once(self):
-        a = dict(model=O, effort="high", instructions="Fix the typo in the README")
+        a = dict(model=O, effort="medium", instructions="Fix the typo in the README")
         self.assertIn("light work", self.held(**a)); self.assertIsNone(self.held(**a))
     def test_real_work_on_opus_not_questioned(self):
-        self.assertIsNone(self.held(model=O, effort="high", instructions="Debug the solver and summarise what you find"))
+        self.assertIsNone(self.held(model=O, effort="medium", instructions="Debug the solver and summarise what you find"))
+    def test_opus_above_medium_questioned_once(self):
+        for tool, model in (("start_thread", O), ("Agent", "opus")):
+            a = dict(tool=tool, model=model, effort="high", prompt="design the sync protocol")
+            self.assertIn("would likely fail", self.held(**a)); self.assertIsNone(self.held(**a))
+        self.assertIsNone(self.held(model=S, effort="high", prompt="add a page"))
     def test_costly_questioned_once(self):
         a = dict(model="claude-fable-5-2", effort="high")
         self.assertTrue(self.held(**a)); self.assertIsNone(self.held(**a))
