@@ -1,20 +1,23 @@
 # thread-router
 
-Holds every new Claude Projects thread until the coordinator has chosen a model for it.
+Holds every new Claude Projects thread, and every general-purpose subagent, until a model and effort level have been chosen for it.
 
-- No model, or no effort level (Haiku is exempt): held, with the choices from `routes.json`.
+- Thread with no model or no effort level (Haiku is exempt): held, with the choices from `routes.json`.
+- Subagent with no model: held, with the same choices.
+- Subagent with a model but no effort level (Haiku is exempt): held once. The same call again goes through, since not every version of the tool takes an effort level.
 - Haiku for risky-sounding work, Opus for plainly light work, or Fable/Mythos: questioned once. The same call again goes through.
-- After three holds in a row for a missing choice, the call goes through, so it cannot block a project. Errors also let it through.
+- After three holds for a missing choice, the call goes through, so it cannot block a project. Errors also let it through.
 
-It never approves a call, uses the network or stores task text. It keeps hold times and hashes in the system temp folder.
+It never approves a call, uses the network or stores task text. When a thread is started on a user's message, it reads that message from the local session transcript to judge the choice. It keeps hold times and hashes in the system temp folder.
 
-Edit `routes.json` to change models, for example when new ones come out.
+Edit `routes.json` to change models, for example when new ones come out. Set `"subagents": false` to leave subagents alone, or `"subagent_effort": false` to require only a model for them.
 
 ## Limits
 
-- It relies on `mcp__hearthbot__start_thread`, an undocumented internal tool name. If that changes, the plugin does nothing.
-- It only works if the coordinator loads account plugins. Reports on that conflict.
-- It cannot change the model of a thread that is already running, or the coordinator's own model.
+- The checks match keywords. A hard task described in plain words is not spotted.
+- Subagent types that can define their own model, forks, and calls covered by `CLAUDE_CODE_SUBAGENT_MODEL` are not held.
+- It relies on `mcp__hearthbot__start_thread`, an undocumented internal tool name, and on the transcript format. If the first changes, threads are no longer held. If the second changes, only titles and instructions are checked.
+- It cannot change the model of a session that is already running.
 
 Tests: `python3 -m unittest discover -s tests`
 
@@ -30,4 +33,8 @@ Make sure it is enabled for your account, then restart Claude in the project.
 
 ## Status
 
-The tests pass with simulated tool calls. It has not yet been verified in a real project.
+- Unit tests pass with simulated tool calls.
+- In a Claude Project, version 0.1.0 held a thread with no model, one with no effort level, and a Haiku thread for a deadlock.
+- In Claude Code, with a stand-in thread tool, version 0.2.0 held a subagent with no model, and questioned a thread using the wording of the user's message.
+- Version 0.3.0 adds the subagent effort level. Only unit tests cover it.
+- Versions 0.2.0 and 0.3.0 have not yet been run in a Claude Project.

@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^mcp__hearthbot__(start_thread|start_remote_control)$",
+        "matcher": "^(mcp__hearthbot__(start_thread|start_remote_control)|Agent|Task)$",
         "hooks": [
           {
             "type": "command",

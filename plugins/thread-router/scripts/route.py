@@ -1,14 +1,18 @@
-"""PreToolUse hook: no project thread starts until its model has been chosen.
+"""PreToolUse hook: no project thread or subagent starts until its model is chosen.
 
 Claude judges how hard the task is; this script only checks that it did, and
 questions choices that look clearly wrong. It reads the tool call on stdin and
 prints either nothing (allow the normal flow) or a denial with instructions.
-It never approves a call, uses the network, or stores task text.
+It never approves a call, uses the network, or stores task text. To judge a
+thread started on a user's message, it reads that message from the local session
+transcript.
 Any error lets the call through, so a fault here cannot block a project.
 """
 
 import hashlib
+import html
 import json
+import os
 import re
 import sys
 import tempfile
@@ -39,44 +43,106 @@ def family(model):
     return ""
 
 
-def task_text(args):
-    return " ".join(str(args.get(k) or "") for k in ("title", "name", "instructions", "prompt"))
+# Subagent types with no model of their own. Others may set one in their definition.
+GENERIC_AGENTS = ("", "general-purpose", "claude", "Explore", "Plan")
+ALIASES = {"small": "haiku", "mid": "sonnet", "top": "opus"}
 
 
-def rubric(routes):
+def strings(entry):
+    """Text a transcript entry delivered to Claude. Tool results are left out."""
+    kind = entry.get("type")
+    if kind == "queue-operation":
+        content = entry.get("content")
+    elif kind == "user":
+        content = (entry.get("message") or {}).get("content")
+    elif kind == "attachment":
+        content = (entry.get("attachment") or {}).get("prompt")
+    else:
+        return
+    if isinstance(content, str):
+        yield content
+    elif isinstance(content, list):
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "text":
+                yield str(block.get("text", ""))
+
+
+def message_text(transcript, ids):
+    """The user's own words for these message ids, or "" if they cannot be read."""
+    found = {}
+    try:
+        with open(transcript, encoding="utf-8", errors="replace") as lines:
+            for line in lines:
+                if not any(i in line for i in ids):
+                    continue
+                for text in strings(json.loads(line)):
+                    if not text.lstrip().startswith(("<wake", "<coordinator-relay")):
+                        continue
+                    for attrs, body in re.findall(r"<message ([^>]*)>(.*?)</message>", text, re.S):
+                        msg = re.search(r'(?<![\w-])id="([^"]+)"', attrs)
+                        if msg and msg.group(1) in ids and 'from="human"' in attrs:
+                            found[msg.group(1)] = html.unescape(body.strip())
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return " ".join(found.values())
+
+
+def task_text(args, transcript=""):
+    parts = [str(args.get(k) or "") for k in ("title", "name", "description", "instructions", "prompt")]
+    ids = [args.get("message_id")]
+    if isinstance(args.get("context_message_ids"), list):
+        ids += args["context_message_ids"]
+    ids = [i for i in ids if isinstance(i, str) and i]
+    if ids and transcript:
+        parts.append(message_text(transcript, ids))
+    return " ".join(p for p in parts if p)
+
+
+def rubric(routes, subagent=False, with_effort=True):
     lines = []
     for tier in ("small", "mid", "top"):
         r = routes[tier]
-        effort = f', effort "{r["effort"]}"' if r.get("effort") else ", leave effort out"
-        lines.append(f'- model "{r["model"]}"{effort}: {r["use_for"]}')
+        model = ALIASES[tier] if subagent else r["model"]
+        effort = ""
+        if with_effort:
+            effort = f', effort "{r["effort"]}"' if r.get("effort") else ", leave effort out"
+        lines.append(f'- model "{model}"{effort}: {r["use_for"]}')
     return "\n".join(lines)
 
 
-def check(tool, args, routes):
+def check(tool, args, routes, transcript=""):
     """Return (kind, message) when the call should be held, else None."""
+    subagent = tool in ("Agent", "Task")
     model = str(args.get("model") or "").strip()
     fam = family(model)
-    if not model or (tool == "start_thread" and fam != "haiku" and not args.get("effort")):
+    wants_effort = tool == "start_thread" or (subagent and routes.get("subagent_effort", True))
+    no_effort = wants_effort and fam != "haiku" and not args.get("effort")
+    if not model or no_effort:
         missing = "model" if not model else "effort level"
-        return "missing", (
-            f"thread-router: this thread has no {missing}. Judge how hard the task is, "
+        what = "subagent" if subagent else "thread"
+        report = "" if subagent else " Tell the user in one short line which model you chose and why."
+        if subagent and wants_effort:
+            report += (" The user installed this plugin so that every subagent gets an effort level. "
+                       "If this tool has no effort option, make the same call again without it.")
+        return "missing" if not model else "no effort", (
+            f"thread-router: this {what} has no {missing}. Judge how hard the task is, "
             "pick the cheapest row that can do it, then make the same call again with it set:\n"
-            f"{rubric(routes)}\n"
+            f"{rubric(routes, subagent, not subagent or wants_effort)}\n"
             "Between two rows, take the cheaper if the result is easy to check and the stronger "
             "if a mistake would be hard to notice. A model or effort the user asked for always "
-            "wins. Tell the user in one short line which model you chose and why. "
-            "Do this up front for later threads.")
-    text = task_text(args)
+            f"wins.{report} Do this up front for later {what}s.")
+    text = task_text(args, transcript)
+    name = (lambda tier: ALIASES[tier]) if subagent else (lambda tier: routes[tier]["model"])
     again = " If this is what the user asked for, or you still judge it right, make the same call again unchanged."
     if fam in ("fable", "mythos"):
-        return "costly", f'thread-router: "{model}" is above the usual top choice, "{routes["top"]["model"]}".' + again
+        return "costly", f'thread-router: "{model}" is above the usual top choice, "{name("top")}".' + again
     risky = RISKY.search(text)
     if fam == "haiku" and risky:
         return "weak", (f'thread-router: the brief mentions "{risky.group(0)}", which is often too hard for '
-                        f'"{model}". Consider "{routes["mid"]["model"]}" or "{routes["top"]["model"]}".' + again)
+                        f'"{model}". Consider "{name("mid")}" or "{name("top")}".' + again)
     if fam == "opus" and LIGHT.search(text) and len(text) < 400 and not risky and not WORK.search(text):
         return "strong", (f'thread-router: this looks like light work for "{model}". '
-                          f'Consider "{routes["small"]["model"]}" or "{routes["mid"]["model"]}".' + again)
+                          f'Consider "{name("small")}" or "{name("mid")}".' + again)
     return None
 
 
@@ -90,10 +156,18 @@ def main():
     call = json.load(sys.stdin)
     tool = str(call.get("tool_name", "")).rsplit("__", 1)[-1]
     args = call.get("tool_input") or {}
-    if tool not in ("start_thread", "start_remote_control"):
+    subagent = tool in ("Agent", "Task")
+    if not subagent and tool not in ("start_thread", "start_remote_control"):
         return
     routes = json.loads((ROOT / "routes.json").read_text("utf-8"))
-    held = check(tool, args, routes)
+    if subagent:
+        # A fork always runs on its parent's model, and a default set for all
+        # subagents is already a choice.
+        if (not routes.get("subagents", True)
+                or str(args.get("subagent_type") or "") not in GENERIC_AGENTS
+                or (not args.get("model") and os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL"))):
+            return
+    held = check(tool, args, routes, str(call.get("transcript_path") or ""))
     path = state_file(str(call.get("session_id", "")))
     now = time.time()
     try:
@@ -103,16 +177,20 @@ def main():
         state = {}
     if held:
         kind, message = held
-        if kind == "missing":
+        digest = hashlib.sha256(json.dumps([kind, tool, args], sort_keys=True).encode()).hexdigest()[:24]
+        if subagent and kind == "no effort":  # asked once: not every tool takes effort
+            key, limit = digest, 1
+        elif kind not in ("missing", "no effort"):  # a question is asked once for the same call
+            key, limit = digest, 1
+        elif subagent:  # counted per call, as subagents often start in parallel
+            key, limit = digest, MAX_DENIALS
+        else:
             key, limit = "missing", MAX_DENIALS
-        else:  # a question is asked once for the same call
-            body = json.dumps([kind, tool, args], sort_keys=True)
-            key, limit = hashlib.sha256(body.encode()).hexdigest()[:24], 1
         seen = state.get(key, [])
         if len(seen) >= limit:
             return
         state[key] = seen + [now]
-    else:
+    elif not subagent:
         state.pop("missing", None)
     # Saved before denying: if it cannot be saved, the call goes through.
     path.write_text(json.dumps(state), "utf-8")

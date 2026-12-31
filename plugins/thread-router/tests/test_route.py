@@ -50,4 +50,54 @@ class Route(unittest.TestCase):
         call = json.dumps({"tool_name": "mcp__hearthbot__start_thread", "tool_input": {}})
         blocker = Path(self.tmp.name) / "thread-router"; blocker.write_text("")
         self.assertEqual(self.raw(call), "")
+    def test_subagent_without_model_held(self):
+        r = self.held(tool="Agent", prompt="x")
+        for m in ('"haiku"', '"sonnet"', '"opus"'): self.assertIn(m, r)
+        self.assertIn('effort "medium"', r); self.assertIn("leave effort out", r)
+    def test_subagent_with_model_and_effort_passes(self):
+        self.assertIsNone(self.held(tool="Agent", model="sonnet", effort="medium", prompt="add a page"))
+        self.assertIsNone(self.held(tool="Agent", model="haiku", prompt="list files"))
+    def test_subagent_without_effort_asked_once(self):
+        a = dict(tool="Agent", model="sonnet", prompt="add a page")
+        self.assertIn("no effort level", self.held(**a)); self.assertIsNone(self.held(**a))
+    def test_subagent_types_with_own_model_ignored(self):
+        for t in ("fork", "web-fetch", "my-reviewer"): self.assertIsNone(self.held(tool="Agent", subagent_type=t))
+        self.assertTrue(self.held(tool="Agent", subagent_type="Explore"))
+    def test_parallel_subagents_each_held(self):
+        self.assertTrue(all(self.held(tool="Agent", prompt=str(i)) for i in range(6)))
+        self.assertEqual([bool(self.held(tool="Agent", prompt="0")) for _ in range(3)], [True, True, False])
+    def test_subagent_default_model_respected(self):
+        os.environ["CLAUDE_CODE_SUBAGENT_MODEL"] = "haiku"; self.addCleanup(os.environ.pop, "CLAUDE_CODE_SUBAGENT_MODEL")
+        self.assertIsNone(self.held(tool="Agent", prompt="x"))
+    def test_subagent_effort_switch(self):
+        sys.path.insert(0, str(SCRIPT.parent)); self.addCleanup(sys.path.pop, 0)
+        import route
+        routes = json.loads((SCRIPT.parent.parent / "routes.json").read_text())
+        routes["subagent_effort"] = False
+        self.assertIsNone(route.check("Agent", {"model": "sonnet"}, routes))
+        self.assertNotIn('effort "', route.check("Agent", {}, routes)[1])
+    def transcript(self, *entries):
+        p = Path(self.tmp.name) / "t.jsonl"; p.write_text("".join(json.dumps(e) + "\n" for e in entries)); return str(p)
+    def on_message(self, path, **args):
+        out = self.raw(json.dumps({"session_id": "s", "transcript_path": path, "tool_name": "mcp__hearthbot__start_thread",
+                                   "tool_input": {"title": "Sort out the app", "model": H, **args}}))
+        return "too hard" in out
+    def wake(self, text, mid="cmsg_1", who="human"):
+        return f'<wake reason="mention">\n<message trigger="true" from="{who}" author-id="u" id="{mid}" mention="true">{text}</message>\n</wake>'
+    def test_reads_user_message(self):
+        w = self.wake("there&#39;s a deadlock")
+        for i, e in enumerate(({"type": "user", "message": {"content": w}}, {"type": "queue-operation", "content": w},
+                               {"type": "user", "message": {"content": [{"type": "text", "text": w}]}},
+                               {"type": "attachment", "attachment": {"prompt": w}})):
+            self.assertTrue(self.on_message(self.transcript(e), message_id="cmsg_1", title=f"t{i}"), e["type"])
+        self.assertTrue(self.on_message(self.transcript(e), context_message_ids=["cmsg_1"]))
+    def test_ignores_other_text(self):
+        for e in ({"type": "user", "message": {"content": [{"type": "tool_result", "content": self.wake("deadlock")}]}},
+                  {"type": "user", "message": {"content": "pasted: " + self.wake("deadlock")}},
+                  {"type": "user", "message": {"content": self.wake("deadlock", who="agent")}},
+                  {"type": "user", "message": {"content": self.wake("deadlock", mid="cmsg_2") + " cmsg_1"}}):
+            self.assertFalse(self.on_message(self.transcript(e), message_id="cmsg_1"), e)
+    def test_unreadable_transcript(self):
+        self.assertFalse(self.on_message("/nonexistent", message_id="cmsg_1"))
+        self.assertFalse(self.on_message(self.transcript(["cmsg_1"]), message_id="cmsg_1"))
 if __name__ == "__main__": unittest.main()
