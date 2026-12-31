@@ -8,10 +8,10 @@ class Route(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
     def raw(self, data, tmp=None):
         p = subprocess.run([sys.executable, str(SCRIPT)], input=data, text=True, capture_output=True,
-                           env={**os.environ, "TMPDIR": tmp or self.tmp.name})
+                           env={**os.environ, "TMPDIR": tmp or self.tmp.name, "HOME": self.tmp.name})
         self.assertEqual(p.returncode, 0); return p.stdout
-    def held(self, tool="start_thread", session="s", **args):
-        out = self.raw(json.dumps({"session_id": session, "tool_name": "mcp__hearthbot__" + tool, "tool_input": args}))
+    def held(self, tool="start_thread", session="s", main=None, **args):
+        out = self.raw(json.dumps({"session_id": session, "tool_name": "mcp__hearthbot__" + tool, "tool_input": args, **({"model": main} if main else {})}))
         if not out: return None
         h = json.loads(out)["hookSpecificOutput"]; self.assertEqual(h["permissionDecision"], "deny")
         return h["permissionDecisionReason"]
@@ -40,6 +40,32 @@ class Route(unittest.TestCase):
             a = dict(tool=tool, model=model, effort="high", prompt="design the sync protocol")
             self.assertIn("would likely fail", self.held(**a)); self.assertIsNone(self.held(**a))
         self.assertIsNone(self.held(model=S, effort="high", prompt="add a page"))
+    def test_price_check_questioned_once(self):
+        a = dict(tool="Agent", model="sonnet", effort="medium", prompt="add a page", main="claude-sonnet-5-6")
+        self.assertIn("costs as much", self.held(**a)); self.assertIsNone(self.held(**a))
+        self.assertIn("costs as much", self.held(tool="Agent", model="opus", effort="medium", main="claude-sonnet-5-6"))
+    def test_price_check_allows_cheaper_or_unknown(self):
+        for main, model in (("claude-opus-5-6[1m]", "sonnet"), ("claude-haiku-5-5", "haiku"), ("other-model", "opus"), (None, "opus")):
+            self.assertIsNone(self.held(tool="Agent", model=model, effort="medium", main=main), (main, model))
+        self.assertIsNone(self.held(model=O, effort="medium", main="claude-sonnet-5-6"))
+    def log(self):
+        p = Path(self.tmp.name) / ".claude" / "thread-router" / "decisions.jsonl"
+        return [json.loads(line) for line in p.read_text().splitlines()]
+    def nested(self, **extra):
+        out = self.raw(json.dumps({"session_id": "s", "tool_name": "Agent", "tool_input": {"model": "haiku"}, **extra}))
+        return "cannot start another" in out
+    def test_nested_subagent_always_blocked(self):
+        self.assertTrue(all(self.nested(agent_id="a1") for _ in range(5)))
+        self.assertFalse(self.nested(agent_type="my-reviewer"))
+    def test_log_records_results_without_task_text(self):
+        for _ in range(4): self.held(prompt="secret words")
+        self.held(model=H, instructions="secret words"); self.nested(agent_id="a1")
+        self.assertEqual([e["result"] for e in self.log()],
+                         ["held: missing"] * 3 + ["let through: missing", "passed", "blocked: nested"])
+        self.assertNotIn("secret", json.dumps(self.log()))
+    def test_unwritable_log_changes_nothing(self):
+        (Path(self.tmp.name) / ".claude").write_text("")
+        self.assertTrue(self.held()); self.assertIsNone(self.held(model=H))
     def test_costly_questioned_once(self):
         a = dict(model="claude-fable-5-2", effort="high")
         self.assertTrue(self.held(**a)); self.assertIsNone(self.held(**a))

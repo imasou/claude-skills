@@ -55,7 +55,11 @@ If unsure between two, pick the cheaper one when the result is easy to check, an
 
 ## Brief it properly
 
-Give the goal, the relevant paths, the constraints, and what to send back. Ask for a short report (findings with file paths and line numbers), not file dumps.
+Give the goal, the relevant paths, the constraints, and what to send back. Ask for a short report (findings with file paths and line numbers), not file dumps. Tell it not to start subagents of its own.
+
+- Give one subagent one whole outcome. Split only into parts that do not overlap.
+- While it runs, do not repeat its searches or its work.
+- If its answer has gaps, send the correction to the same subagent when you can, since a new one starts from nothing.
 
 ## Check and escalate
 
@@ -63,6 +67,7 @@ Verify the result before relying on it: run the tests or open the cited lines. I
 
 ## Limits
 
+- If the `thread-router` plugin is installed, it logs its choices in `~/.claude/thread-router/decisions.jsonl`. Read that file when the user asks what the router did.
 - Run subagents in parallel only when their tasks are independent. Each one costs tokens.
 - If no subagent tool is available, say so once and carry on normally.
 - Outside a Project, if the main model looks far too strong or too weak for the whole session, suggest a `/model` change once, at the start. Switching mid-session loses the prompt cache.
