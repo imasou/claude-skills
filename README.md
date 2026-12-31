@@ -7,6 +7,7 @@ A directory of custom Claude skills, plugins and related instructions.
 | Name | What it does | Status |
 |---|---|---|
 | [model-router](skills/model-router/SKILL.md) | Picks the cheapest capable model and effort for project threads and subagents. | Small test of model choice passed; no clear token saving measured |
+| [thread-planner](skills/thread-planner/SKILL.md) | Plans a large request as threads, with a model and effort for each, and waits for approval. | Not yet tested |
 
 ## Plugins
 
@@ -19,6 +20,7 @@ A directory of custom Claude skills, plugins and related instructions.
 | Name | What it does |
 |---|---|
 | [thread-model-choice](instructions/thread-model-choice.md) | Project instructions for choosing each thread's model and effort. |
+| [plan-before-threads](instructions/plan-before-threads.md) | Project instructions for planning threads before starting them. |
 
 ## Using a skill
 
