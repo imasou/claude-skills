@@ -21,9 +21,9 @@ Plan when the request has parts that need separate work, or is too large to fini
 |---|---|---|
 | `claude-haiku-5-5` | leave out | lookups, searches, summaries, renames, formatting, running tests and reporting |
 | `claude-sonnet-5-6` | `medium` | well-specified features, ordinary bug fixes, tests, routine refactors, documents, research |
-| `claude-opus-5-6` | `high` | architecture, subtle bugs, code that is hard to check, security, irreversible changes, work a cheaper thread already failed |
+| `claude-opus-5-6` | `medium` | architecture, subtle bugs, code that is hard to check, security, irreversible changes, work a cheaper thread already failed |
 
-Project instructions, or a model or effort level the user asked for, override this table.
+Opus runs at medium effort. Go higher only when you can name why medium would likely fail, such as a medium attempt that already failed, and say that reason in one line. A level the user asked for always wins. In the plan, put the reason under the table. Project instructions, or a model the user asked for, override this table.
 
 4. Show the plan and stop:
 

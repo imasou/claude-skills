@@ -17,7 +17,7 @@ Before starting each thread, rate the task with the table under "Pick the model"
 
 - `haiku` row: `claude-haiku-5-5`, effort left unset
 - `sonnet` row: `claude-sonnet-5-6`, medium effort
-- `opus` row: `claude-opus-5-6`, high effort
+- `opus` row: `claude-opus-5-6`, medium effort
 
 - A model or effort level the user asked for always wins.
 - Tell the user in one line what you picked and why.
@@ -47,7 +47,9 @@ Set the `model` and `effort` parameters on the subagent call. The user wants bot
 |---|---|---|
 | `haiku` | leave out | Finding files and symbols, searching, summarising logs or docs, running tests and reporting failures |
 | `sonnet` | `medium` | Well-specified implementation, writing tests, routine refactors, ordinary bug fixes |
-| `opus` | `high` | Architecture decisions, subtle bugs (concurrency, memory, timing), security review, anything a cheaper model has already failed |
+| `opus` | `medium` | Architecture decisions, subtle bugs (concurrency, memory, timing), security review, anything a cheaper model has already failed |
+
+Opus runs at medium effort. Go higher only when you can name why medium would likely fail, such as a medium attempt that already failed, and say that reason in one line. A level the user asked for always wins.
 
 If unsure between two, pick the cheaper one when the result is easy to check, and the stronger one when a wrong answer would be hard to notice.
 

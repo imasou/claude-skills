@@ -143,6 +143,12 @@ def check(tool, args, routes, transcript=""):
     if fam == "opus" and LIGHT.search(text) and len(text) < 400 and not risky and not WORK.search(text):
         return "strong", (f'thread-router: this looks like light work for "{model}". '
                           f'Consider "{name("small")}" or "{name("mid")}".' + again)
+    effort = str(args.get("effort") or "").lower()
+    if fam == "opus" and effort in ("high", "xhigh", "max"):
+        return "effort", (f'thread-router: "{model}" normally runs at "{routes["top"]["effort"]}" effort, not "{effort}". '
+                          "Lower it unless the user asked for this level, or you can name why medium would likely fail, "
+                          "such as a medium attempt that already failed. To keep it, tell the user that reason in one "
+                          "line and make the same call again unchanged.")
     return None
 
 
