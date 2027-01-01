@@ -31,3 +31,7 @@ For Claude Code, copy the skill's folder into `~/.claude/skills/`. For claude.ai
 1. Put a skill in `skills/<name>/SKILL.md`, with `name` and `description` frontmatter. Put a plugin in `plugins/<name>/`, with its own README.
 2. Add a row to the matching table above, including what has and has not been tested.
 3. Leave out personal details and credentials. This repository is public.
+
+## License
+
+Released under the [MIT License](LICENSE).
